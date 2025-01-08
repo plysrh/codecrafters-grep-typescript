@@ -7,6 +7,10 @@ function matchPattern(inputLine: string, pattern: string): boolean {
     return /\d/.test(inputLine);
   } else if (pattern === "\\w") {
     return /\w/.test(inputLine);
+  } else if (pattern.startsWith("[") && pattern.endsWith("]")) {
+    const chars = pattern.slice(1, -1);
+
+    return chars.split("").some(char => inputLine.includes(char));
   } else if (pattern.length === 1) {
     return inputLine.includes(pattern);
   } else {
