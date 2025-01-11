@@ -3,25 +3,72 @@ const pattern = args[3];
 const inputLine: string = await Bun.stdin.text();
 
 function matchPattern(inputLine: string, pattern: string): boolean {
-  if (pattern === "\\d") {
-    return /\d/.test(inputLine);
-  } else if (pattern === "\\w") {
-    return /\w/.test(inputLine);
-  } else if (pattern.startsWith("[") && pattern.endsWith("]")) {
-    const chars = pattern.slice(1, -1);
+  function parsePattern(pattern: string): string[] {
+    const tokens = [];
+    let i = 0;
 
-    if (chars.startsWith("^")) {
-      const excludedChars = chars.slice(1);
+    while (i < pattern.length) {
+      if (pattern[i] === '\\' && i + 1 < pattern.length) {
+        tokens.push(pattern.slice(i, i + 2));
+        i += 2;
+      } else if (pattern[i] === '[') {
+        const end = pattern.indexOf(']', i);
 
-      return inputLine.split("").some(char => !excludedChars.includes(char));
+        tokens.push(pattern.slice(i, end + 1));
+        i = end + 1;
+      } else {
+        tokens.push(pattern[i]);
+
+        i++;
+      }
+    }
+    return tokens;
+  }
+
+  function matchChar(char: string, token: string): boolean {
+    if (token === '\\d') {
+      return /\d/.test(char);
     }
 
-    return chars.split("").some(char => inputLine.includes(char));
-  } else if (pattern.length === 1) {
-    return inputLine.includes(pattern);
-  } else {
-    throw new Error(`Unhandled pattern: ${pattern}`);
+    if (token === '\\w') {
+      return /\w/.test(char);
+    }
+
+    if (token.startsWith('[') && token.endsWith(']')) {
+      const chars = token.slice(1, -1);
+
+      if (chars.startsWith('^')) {
+        return !chars.slice(1).includes(char);
+      }
+
+      return chars.includes(char);
+    }
+
+    return char === token;
   }
+
+  function matchSequence(input: string, tokens: string[], start: number): boolean {
+    let pos = start;
+
+    for (const token of tokens) {
+      if (pos >= input.length || !matchChar(input[pos], token)) {
+        return false;
+      }
+      pos++;
+    }
+
+    return true;
+  }
+
+  const tokens = parsePattern(pattern);
+
+  for (let i = 0; i <= inputLine.length - tokens.length; i++) {
+    if (matchSequence(inputLine, tokens, i)) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 if (args[2] !== "-E") {
