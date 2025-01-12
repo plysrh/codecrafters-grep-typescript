@@ -3,13 +3,14 @@ const pattern = args[3];
 const inputLine: string = await Bun.stdin.text();
 
 function matchPattern(inputLine: string, pattern: string): boolean {
-  function parsePattern(pattern: string): string[] {
+  const parsePattern = (pattern: string): string[] => {
     const tokens = [];
     let i = 0;
 
     while (i < pattern.length) {
       if (pattern[i] === '\\' && i + 1 < pattern.length) {
         tokens.push(pattern.slice(i, i + 2));
+
         i += 2;
       } else if (pattern[i] === '[') {
         const end = pattern.indexOf(']', i);
@@ -22,10 +23,10 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         i++;
       }
     }
+
     return tokens;
   }
-
-  function matchChar(char: string, token: string): boolean {
+  const matchChar = (char: string, token: string): boolean => {
     if (token === '\\d') {
       return /\d/.test(char);
     }
@@ -45,9 +46,8 @@ function matchPattern(inputLine: string, pattern: string): boolean {
     }
 
     return char === token;
-  }
-
-  function matchSequence(input: string, tokens: string[], start: number): boolean {
+  };
+  const matchSequence = (input: string, tokens: string[], start: number): boolean => {
     let pos = start;
 
     for (const token of tokens) {
@@ -58,6 +58,12 @@ function matchPattern(inputLine: string, pattern: string): boolean {
     }
 
     return true;
+  };
+
+  if (pattern.startsWith('^')) {
+    const tokens = parsePattern(pattern.slice(1));
+
+    return matchSequence(inputLine, tokens, 0);
   }
 
   const tokens = parsePattern(pattern);
