@@ -60,20 +60,34 @@ function matchPattern(inputLine: string, pattern: string): boolean {
     return true;
   };
 
-  if (pattern.startsWith('^')) {
-    const tokens = parsePattern(pattern.slice(1));
+  const startsWithAnchor = pattern.startsWith('^');
+  const endsWithAnchor = pattern.endsWith('$');
+  let actualPattern = pattern;
 
-    return matchSequence(inputLine, tokens, 0);
+  if (startsWithAnchor) {
+    actualPattern = actualPattern.slice(1);
   }
 
-  const tokens = parsePattern(pattern);
+  if (endsWithAnchor) {
+    actualPattern = actualPattern.slice(0, -1);
+  }
+
+  const tokens = parsePattern(actualPattern);
+
+  if (startsWithAnchor && endsWithAnchor) {
+    return tokens.length === inputLine.length && matchSequence(inputLine, tokens, 0);
+  } else if (startsWithAnchor) {
+    return matchSequence(inputLine, tokens, 0);
+  } else if (endsWithAnchor) {
+    const startPos = inputLine.length - tokens.length;
+    return startPos >= 0 && matchSequence(inputLine, tokens, startPos);
+  }
 
   for (let i = 0; i <= inputLine.length - tokens.length; i++) {
     if (matchSequence(inputLine, tokens, i)) {
       return true;
     }
   }
-
   return false;
 }
 
