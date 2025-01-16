@@ -25,8 +25,8 @@ function matchPattern(inputLine: string, pattern: string): boolean {
 
       let quantifier = undefined;
 
-      if (i < pattern.length && pattern[i] === '+') {
-        quantifier = '+';
+      if (i < pattern.length && (pattern[i] === '+' || pattern[i] === '?')) {
+        quantifier = pattern[i];
         i++;
       }
 
@@ -86,10 +86,21 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         }
 
         return -1;
+      } else if (quantifier === '?') {
+        const withMatch = (pos < input.length && matchChar(input[pos], token))
+          ? tryMatch(tokenIndex + 1, pos + 1)
+          : -1;
+
+        if (withMatch !== -1) {
+          return withMatch;
+        }
+
+        return tryMatch(tokenIndex + 1, pos);
       } else {
         if (pos >= input.length || !matchChar(input[pos], token)) {
           return -1;
         }
+
         return tryMatch(tokenIndex + 1, pos + 1);
       }
     };
@@ -113,6 +124,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
 
   if (startsWithAnchor && endsWithAnchor) {
     const endPos = matchSequence(inputLine, tokens, 0);
+
     return endPos === inputLine.length;
   } else if (startsWithAnchor) {
     return matchSequence(inputLine, tokens, 0) !== -1;
