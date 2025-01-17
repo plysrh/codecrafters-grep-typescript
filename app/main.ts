@@ -36,6 +36,10 @@ function matchPattern(inputLine: string, pattern: string): boolean {
     return tokens;
   }
   const matchChar = (char: string, token: string): boolean => {
+    if (token === '.') {
+      return true;
+    }
+
     if (token === '\\d') {
       return /\d/.test(char);
     }
@@ -80,6 +84,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         for (let consumed = matchCount; consumed >= 1; consumed--) {
           const nextPos = pos + consumed;
           const result = tryMatch(tokenIndex + 1, nextPos);
+
           if (result !== -1) {
             return result;
           }
