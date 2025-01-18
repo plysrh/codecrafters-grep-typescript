@@ -3,12 +3,13 @@ const pattern = args[3];
 const inputLine: string = await Bun.stdin.text();
 
 function matchPattern(inputLine: string, pattern: string): boolean {
-  const parsePattern = (pattern: string): Array<{ token: string, quantifier?: string }> => {
+  const parsePattern = (pattern: string): Array<{ token: string, quantifier?: string, alternatives?: string[] }> => {
     const tokens = [];
     let i = 0;
 
     while (i < pattern.length) {
       let token = '';
+      let alternatives = undefined;
 
       if (pattern[i] === '\\' && i + 1 < pattern.length) {
         token = pattern.slice(i, i + 2);
@@ -16,6 +17,13 @@ function matchPattern(inputLine: string, pattern: string): boolean {
       } else if (pattern[i] === '[') {
         const end = pattern.indexOf(']', i);
 
+        token = pattern.slice(i, end + 1);
+        i = end + 1;
+      } else if (pattern[i] === '(') {
+        const end = pattern.indexOf(')', i);
+        const groupContent = pattern.slice(i + 1, end);
+
+        alternatives = groupContent.split('|');
         token = pattern.slice(i, end + 1);
         i = end + 1;
       } else {
@@ -30,7 +38,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         i++;
       }
 
-      tokens.push({ token, quantifier });
+      tokens.push({ token, quantifier, alternatives });
     }
 
     return tokens;
@@ -60,13 +68,34 @@ function matchPattern(inputLine: string, pattern: string): boolean {
 
     return char === token;
   };
-  const matchSequence = (input: string, tokens: Array<{ token: string, quantifier?: string }>, start: number): number => {
+
+  const matchAlternative = (input: string, alternative: string, start: number): number => {
+    const altTokens = parsePattern(alternative);
+
+    return matchSequence(input, altTokens, start);
+  };
+  const matchSequence = (input: string, tokens: Array<{ token: string, quantifier?: string, alternatives?: string[] }>, start: number): number => {
     const tryMatch = (tokenIndex: number, pos: number): number => {
       if (tokenIndex >= tokens.length) {
         return pos;
       }
 
-      const { token, quantifier } = tokens[tokenIndex];
+      const { token, quantifier, alternatives } = tokens[tokenIndex];
+
+      if (alternatives) {
+        for (const alt of alternatives) {
+          const result = matchAlternative(input, alt, pos);
+
+          if (result !== -1) {
+            const finalResult = tryMatch(tokenIndex + 1, result);
+
+            if (finalResult !== -1) {
+              return finalResult;
+            }
+          }
+        }
+        return -1;
+      }
 
       if (quantifier === '+') {
         if (pos >= input.length || !matchChar(input[pos], token)) {
