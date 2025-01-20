@@ -3,17 +3,25 @@ const pattern = args[3];
 const inputLine: string = await Bun.stdin.text();
 
 function matchPattern(inputLine: string, pattern: string): boolean {
-  const parsePattern = (pattern: string): Array<{ token: string, quantifier?: string, alternatives?: string[] }> => {
+  const parsePattern = (pattern: string): Array<{ token: string, quantifier?: string, alternatives?: string[], isCapture?: boolean, isBackref?: number }> => {
     const tokens = [];
     let i = 0;
 
     while (i < pattern.length) {
       let token = '';
       let alternatives = undefined;
+      let isCapture = false;
+      let isBackref = undefined;
 
       if (pattern[i] === '\\' && i + 1 < pattern.length) {
-        token = pattern.slice(i, i + 2);
-        i += 2;
+        if (pattern[i + 1] >= '1' && pattern[i + 1] <= '9') {
+          token = pattern.slice(i, i + 2);
+          isBackref = parseInt(pattern[i + 1]);
+          i += 2;
+        } else {
+          token = pattern.slice(i, i + 2);
+          i += 2;
+        }
       } else if (pattern[i] === '[') {
         const end = pattern.indexOf(']', i);
 
@@ -23,7 +31,12 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         const end = pattern.indexOf(')', i);
         const groupContent = pattern.slice(i + 1, end);
 
-        alternatives = groupContent.split('|');
+        if (groupContent.includes('|')) {
+          alternatives = groupContent.split('|');
+        } else {
+          isCapture = true;
+        }
+
         token = pattern.slice(i, end + 1);
         i = end + 1;
       } else {
@@ -38,7 +51,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         i++;
       }
 
-      tokens.push({ token, quantifier, alternatives });
+      tokens.push({ token, quantifier, alternatives, isCapture, isBackref });
     }
 
     return tokens;
@@ -68,19 +81,58 @@ function matchPattern(inputLine: string, pattern: string): boolean {
 
     return char === token;
   };
-
   const matchAlternative = (input: string, alternative: string, start: number): number => {
     const altTokens = parsePattern(alternative);
 
     return matchSequence(input, altTokens, start);
   };
-  const matchSequence = (input: string, tokens: Array<{ token: string, quantifier?: string, alternatives?: string[] }>, start: number): number => {
+  const matchSequence = (input: string, tokens: Array<{ token: string, quantifier?: string, alternatives?: string[], isCapture?: boolean, isBackref?: number }>, start: number): number => {
+    const captures: string[] = [];
+
     const tryMatch = (tokenIndex: number, pos: number): number => {
       if (tokenIndex >= tokens.length) {
         return pos;
       }
 
-      const { token, quantifier, alternatives } = tokens[tokenIndex];
+      const { token, quantifier, alternatives, isCapture, isBackref } = tokens[tokenIndex];
+
+      if (isBackref) {
+        const capturedText = captures[isBackref - 1];
+
+        if (!capturedText) {
+          return -1;
+        }
+
+        if (pos + capturedText.length > input.length) {
+          return -1;
+        }
+
+        if (input.slice(pos, pos + capturedText.length) !== capturedText) {
+          return -1;
+        }
+
+        return tryMatch(tokenIndex + 1, pos + capturedText.length);
+      }
+
+      if (isCapture) {
+        const groupContent = token.slice(1, -1);
+        const groupTokens = parsePattern(groupContent);
+
+        for (let len = 1; len <= input.length - pos; len++) {
+          const candidateText = input.slice(pos, pos + len);
+          const testResult = matchSequence(candidateText, groupTokens, 0);
+
+          if (testResult === len) {
+            captures[0] = candidateText;
+            const result = tryMatch(tokenIndex + 1, pos + len);
+
+            if (result !== -1) {
+              return result;
+            }
+          }
+        }
+        return -1;
+      }
 
       if (alternatives) {
         for (const alt of alternatives) {
