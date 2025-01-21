@@ -31,10 +31,10 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         const end = pattern.indexOf(')', i);
         const groupContent = pattern.slice(i + 1, end);
 
+        isCapture = true;
+
         if (groupContent.includes('|')) {
           alternatives = groupContent.split('|');
-        } else {
-          isCapture = true;
         }
 
         token = pattern.slice(i, end + 1);
@@ -81,14 +81,13 @@ function matchPattern(inputLine: string, pattern: string): boolean {
 
     return char === token;
   };
-  const matchAlternative = (input: string, alternative: string, start: number): number => {
+  const matchAlternative = (input: string, alternative: string, start: number, captures: string[] = []): number => {
     const altTokens = parsePattern(alternative);
 
-    return matchSequence(input, altTokens, start);
+    return matchSequence(input, altTokens, start, captures);
   };
-  const matchSequence = (input: string, tokens: Array<{ token: string, quantifier?: string, alternatives?: string[], isCapture?: boolean, isBackref?: number }>, start: number): number => {
-    const captures: string[] = [];
-
+  const matchSequence = (input: string, tokens: Array<{ token: string, quantifier?: string, alternatives?: string[], isCapture?: boolean, isBackref?: number }>, start: number, captures: string[] = []): number => {
+    let captureGroupCount = 0;
     const tryMatch = (tokenIndex: number, pos: number): number => {
       if (tokenIndex >= tokens.length) {
         return pos;
@@ -115,38 +114,54 @@ function matchPattern(inputLine: string, pattern: string): boolean {
       }
 
       if (isCapture) {
+        const currentCaptureIndex = captureGroupCount++;
         const groupContent = token.slice(1, -1);
-        const groupTokens = parsePattern(groupContent);
 
-        for (let len = 1; len <= input.length - pos; len++) {
-          const candidateText = input.slice(pos, pos + len);
-          const testResult = matchSequence(candidateText, groupTokens, 0);
-
-          if (testResult === len) {
-            captures[0] = candidateText;
-            const result = tryMatch(tokenIndex + 1, pos + len);
+        if (alternatives) {
+          for (const alt of alternatives) {
+            const savedCaptures = [...captures];
+            const result = matchAlternative(input, alt, pos, captures);
 
             if (result !== -1) {
-              return result;
+              captures[currentCaptureIndex] = input.slice(pos, result);
+
+              const finalResult = tryMatch(tokenIndex + 1, result);
+
+              if (finalResult !== -1) {
+                return finalResult;
+              }
+            }
+
+            for (let i = 0; i < savedCaptures.length; i++) {
+              captures[i] = savedCaptures[i];
             }
           }
-        }
-        return -1;
-      }
+          return -1;
+        } else {
+          const groupTokens = parsePattern(groupContent);
 
-      if (alternatives) {
-        for (const alt of alternatives) {
-          const result = matchAlternative(input, alt, pos);
+          for (let len = 1; len <= input.length - pos; len++) {
+            const candidateText = input.slice(pos, pos + len);
+            const testResult = matchSequence(candidateText, groupTokens, 0, [...captures]);
 
-          if (result !== -1) {
-            const finalResult = tryMatch(tokenIndex + 1, result);
+            if (testResult === len) {
+              const savedCaptures = [...captures];
 
-            if (finalResult !== -1) {
-              return finalResult;
+              captures[currentCaptureIndex] = candidateText;
+
+              const result = tryMatch(tokenIndex + 1, pos + len);
+
+              if (result !== -1) {
+                return result;
+              }
+
+              for (let i = 0; i < savedCaptures.length; i++) {
+                captures[i] = savedCaptures[i];
+              }
             }
           }
+          return -1;
         }
-        return -1;
       }
 
       if (quantifier === '+') {
