@@ -1,13 +1,18 @@
 const args = process.argv;
 const pattern = args[3];
 const filename = args[4];
-let inputLine: string;
+let input: string;
 
 if (filename) {
-  inputLine = await Bun.file(filename).text();
-  inputLine = inputLine.replace(/\n$/, ''); // Remove trailing newline
+  input = await Bun.file(filename).text();
 } else {
-  inputLine = await Bun.stdin.text();
+  input = await Bun.stdin.text();
+}
+
+const lines = input.split('\n');
+
+if (lines[lines.length - 1] === '') {
+  lines.pop();
 }
 
 function matchPattern(inputLine: string, pattern: string): boolean {
@@ -69,6 +74,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
           }
           end++;
         }
+
         end--;
 
         const groupContent = pattern.slice(indexEnd + 1, end);
@@ -395,10 +401,15 @@ if (args[2] !== "-E") {
 // You can use print statements as follows for debugging, they'll be visible when running tests.
 console.error("Logs from your program will appear here!");
 
-// Handle file search - print matching lines and set exit code
-if (matchPattern(inputLine, pattern)) {
-  console.log(inputLine);
-  process.exit(0);
-} else {
-  process.exit(1);
+// Handle file search - check each line and print matching ones
+let hasMatch = false;
+
+for (const line of lines) {
+  if (matchPattern(line, pattern)) {
+    console.log(line);
+
+    hasMatch = true;
+  }
 }
+
+process.exit(hasMatch ? 0 : 1);
