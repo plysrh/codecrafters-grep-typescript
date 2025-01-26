@@ -1,18 +1,25 @@
 const args = process.argv;
 const pattern = args[3];
-const filename = args[4];
-let input: string;
+const filenames = args.slice(4);
 
-if (filename) {
-  input = await Bun.file(filename).text();
+let allLines: { line: string, filename?: string }[] = [];
+
+if (filenames.length === 0) {
+  const input = await Bun.stdin.text();
+  const lines = input.split('\n');
+  if (lines[lines.length - 1] === '') {
+    lines.pop();
+  }
+  allLines = lines.map(line => ({ line }));
 } else {
-  input = await Bun.stdin.text();
-}
-
-const lines = input.split('\n');
-
-if (lines[lines.length - 1] === '') {
-  lines.pop();
+  for (const filename of filenames) {
+    const input = await Bun.file(filename).text();
+    const lines = input.split('\n');
+    if (lines[lines.length - 1] === '') {
+      lines.pop();
+    }
+    allLines.push(...lines.map(line => ({ line, filename })));
+  }
 }
 
 function matchPattern(inputLine: string, pattern: string): boolean {
@@ -269,6 +276,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
               for (let i = 0; i < savedCaptures.length; i++) {
                 captures[i] = savedCaptures[i];
               }
+
               for (let i = savedCaptures.length; i < captures.length; i++) {
                 captures[i] = '';
               }
@@ -403,10 +411,15 @@ console.error("Logs from your program will appear here!");
 
 // Handle file search - check each line and print matching ones
 let hasMatch = false;
+const multipleFiles = filenames.length > 1;
 
-for (const line of lines) {
+for (const { line, filename } of allLines) {
   if (matchPattern(line, pattern)) {
-    console.log(line);
+    if (filename && multipleFiles) {
+      console.log(`${filename}:${line}`);
+    } else {
+      console.log(line);
+    }
 
     hasMatch = true;
   }
