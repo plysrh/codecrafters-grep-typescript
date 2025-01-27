@@ -1,23 +1,68 @@
 const args = process.argv;
-const pattern = args[3];
-const filenames = args.slice(4);
+const isRecursive = args[2] === '-r';
+const patternIndex = isRecursive ? 4 : 3;
+const pattern = args[patternIndex];
+const paths = args.slice(patternIndex + 1);
+
+async function getAllFiles(path: string): Promise<string[]> {
+  try {
+    const stat = await import('fs/promises').then(fs => fs.stat(path));
+
+    if (stat.isFile()) {
+      return [path];
+    }
+
+    if (stat.isDirectory()) {
+      const files: string[] = [];
+      const entries = await Array.fromAsync(new Bun.Glob('**/*').scan({ cwd: path }));
+
+      for (const entry of entries) {
+        const fullPath = path.endsWith('/') ? `${path}${entry}` : `${path}/${entry}`;
+        const entryStat = await import('fs/promises').then(fs => fs.stat(fullPath));
+
+        if (entryStat.isFile()) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    }
+  } catch {
+    return [];
+  }
+
+  return [];
+}
 
 let allLines: { line: string, filename?: string }[] = [];
 
-if (filenames.length === 0) {
+if (paths.length === 0) {
   const input = await Bun.stdin.text();
   const lines = input.split('\n');
+
   if (lines[lines.length - 1] === '') {
     lines.pop();
   }
+
   allLines = lines.map(line => ({ line }));
 } else {
-  for (const filename of filenames) {
+  const filesToProcess: string[] = [];
+
+  for (const path of paths) {
+    if (isRecursive) {
+      filesToProcess.push(...await getAllFiles(path));
+    } else {
+      filesToProcess.push(path);
+    }
+  }
+
+  for (const filename of filesToProcess) {
     const input = await Bun.file(filename).text();
     const lines = input.split('\n');
+
     if (lines[lines.length - 1] === '') {
       lines.pop();
     }
+
     allLines.push(...lines.map(line => ({ line, filename })));
   }
 }
@@ -79,6 +124,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
           } else if (pattern[end] === ')') {
             parenCount--;
           }
+
           end++;
         }
 
@@ -101,7 +147,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
 
       let quantifier = undefined;
 
-      if (i < pattern.length && (pattern[i] === '+' || pattern[i] === '?')) {
+      if (i < pattern.length && (pattern[i] === '+' || pattern[i] === '?' || pattern[i] === '*')) {
         quantifier = pattern[i];
         i++;
       }
@@ -247,7 +293,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
           return -1;
         } else {
           // For groups with quantifiers, try different match lengths
-          const hasQuantifiers = groupContent.includes('+') || groupContent.includes('?');
+          const hasQuantifiers = groupContent.includes('+') || groupContent.includes('?') || groupContent.includes('*');
 
           if (hasQuantifiers) {
             // Try all possible match lengths from longest to shortest
@@ -338,6 +384,27 @@ function matchPattern(inputLine: string, pattern: string): boolean {
         }
 
         return -1;
+      } else if (quantifier === '*') {
+        // Match zero or more occurrences
+        let matchCount = 0;
+        let currentPos = pos;
+
+        while (currentPos < input.length && matchChar(input[currentPos], token)) {
+          matchCount++;
+          currentPos++;
+        }
+
+        // Try from most matches down to zero matches
+        for (let consumed = matchCount; consumed >= 0; consumed--) {
+          const nextPos = pos + consumed;
+          const result = tryMatch(tokenIndex + 1, nextPos);
+
+          if (result !== -1) {
+            return result;
+          }
+        }
+
+        return -1;
       } else if (quantifier === '?') {
         const withMatch = (pos < input.length && matchChar(input[pos], token))
           ? tryMatch(tokenIndex + 1, pos + 1)
@@ -401,8 +468,13 @@ function matchPattern(inputLine: string, pattern: string): boolean {
   return false;
 }
 
-if (args[2] !== "-E") {
+if (!isRecursive && args[2] !== "-E") {
   console.log("Expected first argument to be '-E'");
+  process.exit(1);
+}
+
+if (isRecursive && args[3] !== "-E") {
+  console.log("Expected second argument to be '-E' when using -r");
   process.exit(1);
 }
 
@@ -410,8 +482,8 @@ if (args[2] !== "-E") {
 console.error("Logs from your program will appear here!");
 
 // Handle file search - check each line and print matching ones
+const multipleFiles = isRecursive || paths.length > 1;
 let hasMatch = false;
-const multipleFiles = filenames.length > 1;
 
 for (const { line, filename } of allLines) {
   if (matchPattern(line, pattern)) {
