@@ -150,6 +150,12 @@ function matchPattern(inputLine: string, pattern: string): boolean {
       if (i < pattern.length && (pattern[i] === '+' || pattern[i] === '?' || pattern[i] === '*')) {
         quantifier = pattern[i];
         i++;
+      } else if (i < pattern.length && pattern[i] === '{') {
+        const end = pattern.indexOf('}', i);
+        if (end !== -1) {
+          quantifier = pattern.slice(i, end + 1);
+          i = end + 1;
+        }
       }
 
       tokens.push({ token, quantifier, alternatives, isCapture, isBackref, captureIndex });
@@ -293,7 +299,7 @@ function matchPattern(inputLine: string, pattern: string): boolean {
           return -1;
         } else {
           // For groups with quantifiers, try different match lengths
-          const hasQuantifiers = groupContent.includes('+') || groupContent.includes('?') || groupContent.includes('*');
+          const hasQuantifiers = groupContent.includes('+') || groupContent.includes('?') || groupContent.includes('*') || groupContent.includes('{');
 
           if (hasQuantifiers) {
             // Try all possible match lengths from longest to shortest
@@ -404,6 +410,26 @@ function matchPattern(inputLine: string, pattern: string): boolean {
           }
         }
 
+        return -1;
+      } else if (quantifier && quantifier.startsWith('{') && quantifier.endsWith('}')) {
+        // Handle {n} quantifier - match exactly n times
+        const count = parseInt(quantifier.slice(1, -1), 10);
+        if (isNaN(count)) return -1;
+        
+        let matchedCount = 0;
+        let currentPos = pos;
+        
+        // Try to match exactly 'count' times
+        while (matchedCount < count && currentPos < input.length && matchChar(input[currentPos], token)) {
+          matchedCount++;
+          currentPos++;
+        }
+        
+        // Must match exactly the specified count
+        if (matchedCount === count) {
+          return tryMatch(tokenIndex + 1, currentPos);
+        }
+        
         return -1;
       } else if (quantifier === '?') {
         const withMatch = (pos < input.length && matchChar(input[pos], token))
